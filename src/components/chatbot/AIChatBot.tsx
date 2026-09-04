@@ -69,6 +69,18 @@ interface MessageBubbleProps {
 
 function MessageBubble({ message }: MessageBubbleProps) {
   const isUser = message.role === "user";
+  const [formattedTime, setFormattedTime] = useState("");
+
+  useEffect(() => {
+    setFormattedTime(
+      new Date(message.timestamp).toLocaleTimeString("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      })
+    );
+  }, [message.timestamp]);
+
   return (
     <div className={`chatbot-message-row ${isUser ? "chatbot-message-row--user" : "chatbot-message-row--bot"}`}>
       {!isUser && (
@@ -105,8 +117,9 @@ function MessageBubble({ message }: MessageBubbleProps) {
           </div>
         )}
 
-        <span className="chatbot-bubble-time">{formatTime(message.timestamp)}</span>
-      </div>
+<span className="chatbot-bubble-time">
+          {formattedTime}
+        </span>      </div>
       {isUser && (
         <div className="chatbot-avatar chatbot-avatar--user">
           <span>👤</span>

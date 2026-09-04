@@ -1,4 +1,7 @@
-export type Coordinates = [longitude: number, latitude: number];
+export type Coordinates = [
+  longitude: number,
+  latitude: number
+];
 
 export enum HeritageCategory {
   Monument = 'Monument',
@@ -9,11 +12,15 @@ export enum HeritageCategory {
 }
 
 /**
- * 4-Tier Heritage Trust Journey
- * community-reported   → user submits a raw tip
- * community-corroborated → multiple community members confirm
- * evidence-supported   → photos / documents uploaded
- * authority-verified   → official expert review completed
+ * Heritage verification journey.
+ *
+ * community-reported
+ *      ↓
+ * community-corroborated
+ *      ↓
+ * evidence-supported
+ *      ↓
+ * authority-verified
  */
 export type VerificationStatus =
   | 'community-reported'
@@ -21,20 +28,24 @@ export type VerificationStatus =
   | 'evidence-supported'
   | 'authority-verified';
 
-/** Map old values → display-friendly names */
-export const VERIFICATION_STATUS_LABELS: Record<VerificationStatus, string> = {
-  'community-reported':    'Community Reported',
+export const VERIFICATION_STATUS_LABELS: Record<
+  VerificationStatus,
+  string
+> = {
+  'community-reported': 'Community Reported',
   'community-corroborated': 'Community Corroborated',
-  'evidence-supported':    'Evidence Supported',
-  'authority-verified':    'Authority Verified',
+  'evidence-supported': 'Evidence Supported',
+  'authority-verified': 'Authority Verified',
 };
 
-/** Trust-level colour tokens (Tailwind / CSS variable friendly) */
-export const VERIFICATION_STATUS_COLORS: Record<VerificationStatus, string> = {
-  'community-reported':    '#eab308', // yellow
-  'community-corroborated': '#f97316', // orange
-  'evidence-supported':    '#3b82f6', // blue
-  'authority-verified':    '#22c55e', // green
+export const VERIFICATION_STATUS_COLORS: Record<
+  VerificationStatus,
+  string
+> = {
+  'community-reported': '#eab308',
+  'community-corroborated': '#f97316',
+  'evidence-supported': '#3b82f6',
+  'authority-verified': '#22c55e',
 };
 
 export interface HeritageSite {
@@ -51,22 +62,21 @@ export interface HeritageSite {
   verificationStatus?: VerificationStatus;
   lastUpdated?: string;
 
+  /**
+   * Permanent Cloudinary image URLs.
+   */
   images?: string[];
 
-  // Community documentation
   historicalInformation?: string;
 
-  // Location verification
   locationVerified?: boolean;
   verifiedCoordinates?: Coordinates;
 
-  // Recorded oral histories / local stories
   oralStories?: {
     audioUrl: string;
     language: string;
   }[];
 
-  // Documentation metadata
   documentedAt?: string;
   documentedBy?: string;
 }
@@ -95,6 +105,11 @@ export interface HeritageLead {
 
   verifiedCoordinates?: Coordinates;
 
+  /**
+   * Permanent Cloudinary image URLs.
+   *
+   * These are NOT local filenames.
+   */
   photos?: string[];
 
   oralStories?: {
@@ -106,23 +121,12 @@ export interface HeritageLead {
 
   documentedBy?: string;
 
-  // ── New fields for richer community form submission ───────────────────────
-  /** Name of the person who shared or knows this heritage story */
   storytellerName?: string;
 
-  /**
-   * Primary language of the oral account or documentation
-   * e.g. 'Hindi', 'Tamil', 'Telugu', 'Kannada', 'Bengali', 'Marathi', 'English'
-   */
   language?: string;
 
-  /**
-   * Links or notes pointing to supporting evidence
-   * (external article URL, document link, archive reference, etc.)
-   */
   supportingEvidence?: string;
 }
-
 
 export enum IssueType {
   Damage = 'Damage',
@@ -135,8 +139,15 @@ export interface ConditionReport {
   id: string;
   siteId: string;
   issueType: IssueType;
+
+  /**
+   * Permanent Cloudinary URL.
+   */
   photoUrl: string;
-  exifCoords: Coordinates;
+
   verified: boolean;
+  resolved: boolean;
   description: string;
+
+  createdAt?: string;
 }

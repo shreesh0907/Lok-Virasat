@@ -1,7 +1,13 @@
 'use client';
 
 import './VerifierDashboard.css';
-import { useEffect, useMemo, useState } from 'react';
+
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+
 import {
   CheckCircle2,
   Clock3,
@@ -11,9 +17,14 @@ import {
   X,
   XCircle,
   Mic,
+  Image as ImageIcon,
+  Loader2,
 } from 'lucide-react';
 
-import { ConditionReport, HeritageLead } from '@/types';
+import {
+  ConditionReport,
+  HeritageLead,
+} from '@/types';
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL ||
@@ -28,15 +39,64 @@ type Filter =
 
 interface ApiHeritageLead {
   id: string;
+
   name: string;
+
   description: string;
+
   category: HeritageLead['category'];
-  approximate_location: [number, number];
+
+  approximate_location: [
+    number,
+    number
+  ];
+
   village_or_area: string;
+
   submitted_by: string;
+
   submitted_at?: string | null;
+
   status: HeritageLead['status'];
+
   assigned_contributor?: string | null;
+
+  /*
+   * Permanent Cloudinary image URLs.
+   */
+  photos?: string[] | null;
+
+  historical_information?: string | null;
+
+  location_verified?: boolean | null;
+
+  verified_coordinates?:
+    | [number, number]
+    | null;
+
+  storyteller_name?: string | null;
+
+  language?: string | null;
+
+  supporting_evidence?: string | null;
+}
+
+interface ApiConditionReport {
+  id: string;
+
+  site_id: string;
+
+  issue_type: string;
+
+  photo_url: string;
+
+  verified: boolean;
+
+  resolved: boolean;
+
+  description: string;
+
+  created_at?: string | null;
 }
 
 function mapApiLeadToFrontend(
@@ -44,18 +104,94 @@ function mapApiLeadToFrontend(
 ): HeritageLead {
   return {
     id: lead.id,
+
     name: lead.name,
+
     description: lead.description,
+
     category: lead.category,
-    approximateLocation: lead.approximate_location,
-    villageOrArea: lead.village_or_area,
-    submittedBy: lead.submitted_by,
+
+    approximateLocation:
+      lead.approximate_location,
+
+    villageOrArea:
+      lead.village_or_area,
+
+    submittedBy:
+      lead.submitted_by,
+
     submittedAt:
       lead.submitted_at ||
       new Date().toISOString(),
-    status: lead.status,
+
+    status:
+      lead.status,
+
     assignedContributor:
-      lead.assigned_contributor || undefined,
+      lead.assigned_contributor ||
+      undefined,
+
+    /*
+     * Cloudinary URLs.
+     */
+    photos:
+      lead.photos &&
+      lead.photos.length > 0
+        ? lead.photos
+        : undefined,
+
+    historicalInformation:
+      lead.historical_information ||
+      undefined,
+
+    locationVerified:
+      lead.location_verified ??
+      undefined,
+
+    verifiedCoordinates:
+      lead.verified_coordinates ??
+      undefined,
+
+    storytellerName:
+      lead.storyteller_name ||
+      undefined,
+
+    language:
+      lead.language ||
+      undefined,
+
+    supportingEvidence:
+      lead.supporting_evidence ||
+      undefined,
+  };
+}
+
+function mapApiConditionReportToFrontend(
+  report: ApiConditionReport
+): ConditionReport {
+  return {
+    id: report.id,
+
+    siteId: report.site_id,
+
+    issueType:
+      report.issue_type as ConditionReport['issueType'],
+
+    photoUrl:
+      report.photo_url,
+
+    verified:
+      report.verified,
+
+    resolved:
+      report.resolved,
+
+    description:
+      report.description,
+
+    createdAt:
+      report.created_at ||
+      undefined,
   };
 }
 
@@ -86,7 +222,8 @@ function StatusBadge({
     },
   };
 
-  const current = config[status];
+  const current =
+    config[status];
 
   return (
     <span
@@ -122,17 +259,30 @@ export default function VerifierDashboard() {
   const [selectedReport, setSelectedReport] =
     useState<ConditionReport | null>(null);
 
+  const [updatingConditionReport, setUpdatingConditionReport] =
+    useState(false);
+
+  const [updatingLead, setUpdatingLead] =
+    useState(false);
+
+  /*
+   * =========================================================
+   * LOAD HERITAGE LEADS
+   * =========================================================
+   */
+
   useEffect(() => {
     let cancelled = false;
 
     async function loadLeads() {
       try {
-        const response = await fetch(
-          `${API_URL}/api/leads/`,
-          {
-            cache: 'no-store',
-          }
-        );
+        const response =
+          await fetch(
+            `${API_URL}/api/leads/`,
+            {
+              cache: 'no-store',
+            }
+          );
 
         if (!response.ok) {
           throw new Error(
@@ -151,7 +301,9 @@ export default function VerifierDashboard() {
 
         if (!cancelled) {
           setLeads(
-            data.map(mapApiLeadToFrontend)
+            data.map(
+              mapApiLeadToFrontend
+            )
           );
         }
       } catch (error) {
@@ -177,17 +329,24 @@ export default function VerifierDashboard() {
     };
   }, []);
 
+  /*
+   * =========================================================
+   * LOAD CONDITION REPORTS
+   * =========================================================
+   */
+
   useEffect(() => {
     let cancelled = false;
 
     async function loadConditionReports() {
       try {
-        const response = await fetch(
-          `${API_URL}/api/condition-reports/`,
-          {
-            cache: 'no-store',
-          }
-        );
+        const response =
+          await fetch(
+            `${API_URL}/api/condition-reports/`,
+            {
+              cache: 'no-store',
+            }
+          );
 
         if (!response.ok) {
           throw new Error(
@@ -195,22 +354,37 @@ export default function VerifierDashboard() {
           );
         }
 
-        const data = await response.json();
+        const data =
+          await response.json();
 
-        if (!cancelled && Array.isArray(data)) {
-          const reports: ConditionReport[] =
-            data.map((report) => ({
-              id: report.id,
-              siteId: report.site_id,
-              issueType: report.issue_type,
-              photoUrl: report.photo_url,
-              exifCoords:
-                report.exif_coordinates,
-              verified: report.verified,
-              description: report.description,
-            }));
+        if (
+          !cancelled &&
+          Array.isArray(data)
+        ) {
+          const reports =
+            data
+              .map(
+                (
+                  report: ApiConditionReport
+                ) =>
+                  mapApiConditionReportToFrontend(
+                    report
+                  )
+              )
+              /*
+               * Already resolved reports should not
+               * appear in the active verifier queue.
+               */
+              .filter(
+                (
+                  report: ConditionReport
+                ) =>
+                  !report.resolved
+              );
 
-          setConditionReports(reports);
+          setConditionReports(
+            reports
+          );
         }
       } catch (error) {
         console.error(
@@ -231,58 +405,99 @@ export default function VerifierDashboard() {
     };
   }, []);
 
-  const filteredLeads = useMemo(() => {
-    if (filter === 'all') {
-      return leads;
-    }
+  /*
+   * =========================================================
+   * FILTERED LEADS
+   * =========================================================
+   */
 
-    return leads.filter(
-      (lead) => lead.status === filter
-    );
-  }, [leads, filter]);
+  const filteredLeads =
+    useMemo(() => {
+      if (filter === 'all') {
+        return leads;
+      }
 
-  const pendingCount = leads.filter(
-    (lead) => lead.status === 'documented'
-  ).length;
+      return leads.filter(
+        (lead) =>
+          lead.status === filter
+      );
+    }, [leads, filter]);
 
-  const verifiedCount = leads.filter(
-    (lead) => lead.status === 'verified'
-  ).length;
+  /*
+   * =========================================================
+   * COUNTS
+   * =========================================================
+   */
 
-  const claimedCount = leads.filter(
-    (lead) => lead.status === 'claimed'
-  ).length;
+  const pendingCount =
+    leads.filter(
+      (lead) =>
+        lead.status ===
+        'documented'
+    ).length;
+
+  const verifiedCount =
+    leads.filter(
+      (lead) =>
+        lead.status ===
+        'verified'
+    ).length;
+
+  const claimedCount =
+    leads.filter(
+      (lead) =>
+        lead.status ===
+        'claimed'
+    ).length;
+
+  /*
+   * =========================================================
+   * UPDATE LEAD STATUS
+   * =========================================================
+   */
 
   const updateLeadStatus = async (
     lead: HeritageLead,
     status: HeritageLead['status']
   ) => {
-    const response = await fetch(
-      `${API_URL}/api/leads/${lead.id}/status`,
-      {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          status,
-          assigned_contributor:
-            lead.assignedContributor || null,
-        }),
-      }
-    );
+    const response =
+      await fetch(
+        `${API_URL}/api/leads/${lead.id}/status`,
+        {
+          method: 'PATCH',
+
+          headers: {
+            'Content-Type':
+              'application/json',
+          },
+
+          body: JSON.stringify({
+            status,
+
+            assigned_contributor:
+              lead.assignedContributor ||
+              null,
+          }),
+        }
+      );
 
     if (!response.ok) {
-      let detail = `Backend returned ${response.status}`;
+      let detail =
+        `Backend returned ${response.status}`;
 
       try {
-        const data = await response.json();
+        const data =
+          await response.json();
 
-        if (typeof data?.detail === 'string') {
-          detail = data.detail;
+        if (
+          typeof data?.detail ===
+          'string'
+        ) {
+          detail =
+            data.detail;
         }
       } catch {
-        // Keep the default error message.
+        // Keep default error.
       }
 
       throw new Error(detail);
@@ -291,29 +506,57 @@ export default function VerifierDashboard() {
     const data =
       (await response.json()) as ApiHeritageLead;
 
-    return mapApiLeadToFrontend(data);
+    return mapApiLeadToFrontend(
+      data
+    );
   };
+
+  /*
+   * =========================================================
+   * APPROVE LEAD
+   * =========================================================
+   */
 
   const approveLead = async (
     lead: HeritageLead
   ) => {
+    if (updatingLead) return;
+
     try {
+      setUpdatingLead(true);
+
       const updated =
         await updateLeadStatus(
           lead,
           'verified'
         );
 
-      setLeads((current) =>
-        current.map((item) =>
-          item.id === updated.id
-            ? updated
-            : item
-        )
+      setLeads(
+        (current) =>
+          current.map(
+            (item) =>
+              item.id ===
+              updated.id
+                ? {
+                    ...updated,
+
+                    /*
+                     * Preserve evidence URLs immediately.
+                     * This also protects the UI if the lead
+                     * response does not yet return photos.
+                     */
+                    photos:
+                      updated.photos ||
+                      lead.photos,
+                  }
+                : item
+          )
       );
 
       setSelectedLead(null);
+
       setRejecting(false);
+
       setRejectionReason('');
     } catch (error) {
       console.error(
@@ -326,29 +569,51 @@ export default function VerifierDashboard() {
           ? error.message
           : 'Could not verify the submission. Please try again.'
       );
+    } finally {
+      setUpdatingLead(false);
     }
   };
+
+  /*
+   * =========================================================
+   * REJECT LEAD
+   * =========================================================
+   */
 
   const rejectLead = async (
     lead: HeritageLead
   ) => {
+    if (updatingLead) return;
+
     try {
+      setUpdatingLead(true);
+
       const updated =
         await updateLeadStatus(
           lead,
           'claimed'
         );
 
-      setLeads((current) =>
-        current.map((item) =>
-          item.id === updated.id
-            ? updated
-            : item
-        )
+      setLeads(
+        (current) =>
+          current.map(
+            (item) =>
+              item.id ===
+              updated.id
+                ? {
+                    ...updated,
+                    photos:
+                      updated.photos ||
+                      lead.photos,
+                  }
+                : item
+          )
       );
 
       setSelectedLead(null);
+
       setRejecting(false);
+
       setRejectionReason('');
     } catch (error) {
       console.error(
@@ -361,55 +626,124 @@ export default function VerifierDashboard() {
           ? error.message
           : 'Could not reject the submission. Please try again.'
       );
+    } finally {
+      setUpdatingLead(false);
     }
   };
+
+  /*
+   * =========================================================
+   * OPEN LEAD REVIEW
+   * =========================================================
+   */
 
   const openReview = (
     lead: HeritageLead
   ) => {
     setSelectedLead(lead);
+
     setRejecting(false);
+
     setRejectionReason('');
   };
 
-  const closeConditionReport = async (
-    reportId: string
-  ) => {
-    try {
-      const response = await fetch(
-        `${API_URL}/api/condition-reports/${reportId}?resolved=true`,
-        {
-          method: 'PATCH',
-        }
-      );
+  /*
+   * =========================================================
+   * RESOLVE CONDITION REPORT
+   * =========================================================
+   */
 
-      if (!response.ok) {
-        throw new Error(
-          `Backend returned ${response.status}`
-        );
+  const closeConditionReport =
+    async (
+      reportId: string
+    ) => {
+      if (
+        updatingConditionReport
+      ) {
+        return;
       }
 
-      setConditionReports((current) =>
-        current.filter(
-          (report) => report.id !== reportId
-        )
-      );
+      try {
+        setUpdatingConditionReport(
+          true
+        );
 
-      setSelectedReport(null);
-    } catch (error) {
-      console.error(
-        'Failed to resolve condition report:',
-        error
-      );
+        const response =
+          await fetch(
+            `${API_URL}/api/condition-reports/${reportId}?resolved=true`,
+            {
+              method: 'PATCH',
+            }
+          );
 
-      alert(
-        'Could not update the condition report. Please try again.'
-      );
-    }
-  };
+        if (!response.ok) {
+          let detail =
+            `Backend returned ${response.status}`;
+
+          try {
+            const data =
+              await response.json();
+
+            if (
+              typeof data?.detail ===
+              'string'
+            ) {
+              detail =
+                data.detail;
+            }
+          } catch {
+            // Keep default.
+          }
+
+          throw new Error(
+            detail
+          );
+        }
+
+        /*
+         * Remove the resolved report
+         * from the active queue.
+         */
+        setConditionReports(
+          (current) =>
+            current.filter(
+              (report) =>
+                report.id !==
+                reportId
+            )
+        );
+
+        setSelectedReport(null);
+      } catch (error) {
+        console.error(
+          'Failed to resolve condition report:',
+          error
+        );
+
+        alert(
+          error instanceof Error
+            ? error.message
+            : 'Could not update the condition report. Please try again.'
+        );
+      } finally {
+        setUpdatingConditionReport(
+          false
+        );
+      }
+    };
+
+  /*
+   * =========================================================
+   * RENDER
+   * =========================================================
+   */
 
   return (
     <main className="verification-page">
+
+      {/* =====================================================
+          HEADER
+      ===================================================== */}
 
       <section className="verification-header">
 
@@ -461,12 +795,18 @@ export default function VerifierDashboard() {
 
       <div className="verification-content">
 
+        {/* =====================================================
+            STATS
+        ===================================================== */}
+
         <div className="verification-stats">
 
           <div className="verification-stat">
 
             <div className="stat-icon pending">
+
               <Clock3 className="h-5 w-5" />
+
             </div>
 
             <div>
@@ -486,7 +826,9 @@ export default function VerifierDashboard() {
           <div className="verification-stat">
 
             <div className="stat-icon claimed">
+
               <FileCheck2 className="h-5 w-5" />
+
             </div>
 
             <div>
@@ -506,7 +848,9 @@ export default function VerifierDashboard() {
           <div className="verification-stat">
 
             <div className="stat-icon verified">
+
               <CheckCircle2 className="h-5 w-5" />
+
             </div>
 
             <div>
@@ -525,17 +869,25 @@ export default function VerifierDashboard() {
 
         </div>
 
+        {/* =====================================================
+            FILTERS
+        ===================================================== */}
+
         <div className="verification-filters">
 
           {(
             [
               ['all', 'All'],
+
               [
                 'documented',
                 'Pending Verification',
               ],
+
               ['verified', 'Verified'],
+
               ['claimed', 'Claimed'],
+
               [
                 'needs-documentation',
                 'Needs Documentation',
@@ -564,17 +916,26 @@ export default function VerifierDashboard() {
 
         </div>
 
+        {/* =====================================================
+            CONDITION REPORTS
+        ===================================================== */}
+
         {conditionReports.length > 0 && (
 
           <section className="verification-submissions">
 
             <div className="mb-5">
+
               <div className="flex items-center gap-3">
+
                 <div className="stat-icon pending">
+
                   <MapPin className="h-5 w-5" />
+
                 </div>
 
                 <div>
+
                   <h2 className="text-xl font-semibold text-white">
                     Condition Reports
                   </h2>
@@ -583,88 +944,111 @@ export default function VerifierDashboard() {
                     Review location-verified reports submitted
                     for documented heritage sites.
                   </p>
+
                 </div>
+
               </div>
+
             </div>
 
-            {conditionReports.map((report) => {
+            {conditionReports.map(
+              (report) => {
 
-              const relatedLead =
-                leads.find(
-                  (lead) => lead.id === report.siteId
+                const relatedLead =
+                  leads.find(
+                    (lead) =>
+                      lead.id ===
+                      report.siteId
+                  );
+
+                return (
+
+                  <article
+                    key={report.id}
+                    className="submission-card"
+                  >
+
+                    <div className="submission-layout">
+
+                      <div className="submission-main">
+
+                        <div className="submission-heading">
+
+                          <h2 className="submission-name">
+                            {relatedLead?.name ||
+                              report.siteId}
+                          </h2>
+
+                          <span className="status-badge status-pending">
+                            Condition Report
+                          </span>
+
+                        </div>
+
+                        <p className="submission-category">
+                          {report.issueType}
+                        </p>
+
+                        <p className="submission-description">
+                          {report.description ||
+                            'No additional description provided.'}
+                        </p>
+
+                        <div className="submission-meta">
+
+                          <span className="submission-meta-item">
+
+                            <MapPin />
+
+                            GPS Verified
+
+                          </span>
+
+                          <span className="submission-meta-item">
+
+                            Report ID{' '}
+
+                            <strong>
+                              {report.id}
+                            </strong>
+
+                          </span>
+
+                        </div>
+
+                      </div>
+
+                      <div className="submission-action">
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedReport(
+                              report
+                            )
+                          }
+                          className="review-button"
+                        >
+                          Review Report
+                        </button>
+
+                      </div>
+
+                    </div>
+
+                  </article>
+
                 );
-
-              return (
-                <article
-                  key={report.id}
-                  className="submission-card"
-                >
-
-                  <div className="submission-layout">
-
-                    <div className="submission-main">
-
-                      <div className="submission-heading">
-
-                        <h2 className="submission-name">
-                          {relatedLead?.name ||
-                            report.siteId}
-                        </h2>
-
-                        <span className="status-badge status-pending">
-                          Condition Report
-                        </span>
-
-                      </div>
-
-                      <p className="submission-category">
-                        {report.issueType}
-                      </p>
-
-                      <p className="submission-description">
-                        {report.description ||
-                          'No additional description provided.'}
-                      </p>
-
-                      <div className="submission-meta">
-
-                        <span className="submission-meta-item">
-                          <MapPin />
-                          GPS Verified
-                        </span>
-
-                        <span className="submission-meta-item">
-                          Report ID{' '}
-                          <strong>{report.id}</strong>
-                        </span>
-
-                      </div>
-
-                    </div>
-
-                    <div className="submission-action">
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSelectedReport(report)
-                        }
-                        className="review-button"
-                      >
-                        Review Report
-                      </button>
-
-                    </div>
-
-                  </div>
-
-                </article>
-              );
-            })}
+              }
+            )}
 
           </section>
 
         )}
+
+        {/* =====================================================
+            HERITAGE SUBMISSIONS
+        ===================================================== */}
 
         <div className="verification-submissions">
 
@@ -683,7 +1067,9 @@ export default function VerifierDashboard() {
             <div className="verification-empty">
 
               <div className="empty-icon">
+
                 <FileCheck2 className="h-6 w-6" />
+
               </div>
 
               <h2>
@@ -718,7 +1104,9 @@ export default function VerifierDashboard() {
                         </h2>
 
                         <StatusBadge
-                          status={lead.status}
+                          status={
+                            lead.status
+                          }
                         />
 
                       </div>
@@ -768,6 +1156,7 @@ export default function VerifierDashboard() {
                         <span className="submission-meta-item">
 
                           Submitted{' '}
+
                           {lead.submittedAt}
 
                         </span>
@@ -784,7 +1173,9 @@ export default function VerifierDashboard() {
                         <button
                           type="button"
                           onClick={() =>
-                            openReview(lead)
+                            openReview(
+                              lead
+                            )
                           }
                           className="review-button"
                         >
@@ -805,7 +1196,9 @@ export default function VerifierDashboard() {
                       ) : (
 
                         <div className="not-ready">
+
                           Not ready for review
+
                         </div>
 
                       )}
@@ -824,6 +1217,10 @@ export default function VerifierDashboard() {
         </div>
 
       </div>
+
+      {/* =====================================================
+          CONDITION REPORT MODAL
+      ===================================================== */}
 
       {selectedReport && (
 
@@ -845,7 +1242,7 @@ export default function VerifierDashboard() {
 
                 <p className="verification-modal-description">
                   Review the reported condition and evidence
-                  before acknowledging or dismissing it.
+                  before acknowledging or resolving it.
                 </p>
 
               </div>
@@ -853,10 +1250,15 @@ export default function VerifierDashboard() {
               <button
                 type="button"
                 onClick={() =>
-                  setSelectedReport(null)
+                  setSelectedReport(
+                    null
+                  )
                 }
                 className="verification-modal-close"
                 aria-label="Close condition report"
+                disabled={
+                  updatingConditionReport
+                }
               >
                 <X className="h-5 w-5" />
               </button>
@@ -864,6 +1266,8 @@ export default function VerifierDashboard() {
             </div>
 
             <div className="verification-modal-body">
+
+              {/* REPORT DETAILS */}
 
               <section className="verification-modal-section">
 
@@ -874,6 +1278,7 @@ export default function VerifierDashboard() {
                 <div className="verification-info-card">
 
                   <div>
+
                     <p className="verification-info-label">
                       Issue Type
                     </p>
@@ -881,6 +1286,7 @@ export default function VerifierDashboard() {
                     <p className="verification-info-value">
                       {selectedReport.issueType}
                     </p>
+
                   </div>
 
                   <div className="verification-description-block">
@@ -912,6 +1318,8 @@ export default function VerifierDashboard() {
 
               </section>
 
+              {/* LOCATION */}
+
               <section className="verification-modal-section">
 
                 <h3 className="verification-section-title">
@@ -923,7 +1331,9 @@ export default function VerifierDashboard() {
                   <div className="verification-location">
 
                     <div className="verification-location-icon">
+
                       <MapPin className="h-5 w-5" />
+
                     </div>
 
                     <div>
@@ -933,15 +1343,12 @@ export default function VerifierDashboard() {
                       </p>
 
                       <p className="verification-info-description">
-                        Coordinates:{' '}
-                        {selectedReport.exifCoords[1].toFixed(5)}
-                        ,{' '}
-                        {selectedReport.exifCoords[0].toFixed(5)}
+                        The report passed the location
+                        verification check during submission.
                       </p>
 
                       <p className="text-sm text-emerald-400 mt-2">
-                        ✓ Report passed the location verification
-                        check
+                        ✓ GPS location verification passed
                       </p>
 
                     </div>
@@ -951,6 +1358,8 @@ export default function VerifierDashboard() {
                 </div>
 
               </section>
+
+              {/* CONDITION PHOTO */}
 
               {selectedReport.photoUrl && (
 
@@ -965,7 +1374,9 @@ export default function VerifierDashboard() {
                     <div className="overflow-hidden rounded-xl border border-blue-500/20 bg-black/20">
 
                       <img
-                        src={selectedReport.photoUrl}
+                        src={
+                          selectedReport.photoUrl
+                        }
                         alt={`Evidence for ${selectedReport.issueType}`}
                         className="max-h-[420px] w-full object-contain"
                       />
@@ -980,6 +1391,8 @@ export default function VerifierDashboard() {
 
             </div>
 
+            {/* FOOTER */}
+
             <div className="verification-modal-footer">
 
               <button
@@ -989,10 +1402,20 @@ export default function VerifierDashboard() {
                     selectedReport.id
                   )
                 }
+                disabled={
+                  updatingConditionReport
+                }
                 className="verification-footer-button verification-footer-reject"
               >
-                <XCircle className="h-4 w-4" />
+
+                {updatingConditionReport ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <XCircle className="h-4 w-4" />
+                )}
+
                 Dismiss Report
+
               </button>
 
               <button
@@ -1002,10 +1425,20 @@ export default function VerifierDashboard() {
                     selectedReport.id
                   )
                 }
+                disabled={
+                  updatingConditionReport
+                }
                 className="verification-footer-button verification-footer-approve"
               >
-                <CheckCircle2 className="h-4 w-4" />
+
+                {updatingConditionReport ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4" />
+                )}
+
                 Acknowledge & Resolve
+
               </button>
 
             </div>
@@ -1015,6 +1448,10 @@ export default function VerifierDashboard() {
         </div>
 
       )}
+
+      {/* =====================================================
+          HERITAGE LEAD REVIEW MODAL
+      ===================================================== */}
 
       {selectedLead && (
 
@@ -1036,7 +1473,7 @@ export default function VerifierDashboard() {
 
                 <p className="verification-modal-description">
                   Review the submitted heritage information
-                  before approving it.
+                  and evidence before approving it.
                 </p>
 
               </div>
@@ -1044,19 +1481,36 @@ export default function VerifierDashboard() {
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedLead(null);
-                  setRejecting(false);
-                  setRejectionReason('');
+
+                  setSelectedLead(
+                    null
+                  );
+
+                  setRejecting(
+                    false
+                  );
+
+                  setRejectionReason(
+                    ''
+                  );
+
                 }}
                 className="verification-modal-close"
                 aria-label="Close review"
+                disabled={updatingLead}
               >
+
                 <X className="h-5 w-5" />
+
               </button>
 
             </div>
 
             <div className="verification-modal-body">
+
+              {/* =================================================
+                  HERITAGE INFORMATION
+              ================================================= */}
 
               <section className="verification-modal-section">
 
@@ -1110,6 +1564,10 @@ export default function VerifierDashboard() {
 
               </section>
 
+              {/* =================================================
+                  LOCATION
+              ================================================= */}
+
               <section className="verification-modal-section">
 
                 <h3 className="verification-section-title">
@@ -1134,12 +1592,16 @@ export default function VerifierDashboard() {
 
                       <p className="verification-info-description">
 
-                        Coordinates:{' '}
+                        Reported Coordinates:{' '}
 
-                        {selectedLead.approximateLocation[1].toFixed(5)}
+                        {selectedLead.approximateLocation[1].toFixed(
+                          5
+                        )}
                         ,{' '}
 
-                        {selectedLead.approximateLocation[0].toFixed(5)}
+                        {selectedLead.approximateLocation[0].toFixed(
+                          5
+                        )}
 
                       </p>
 
@@ -1149,10 +1611,14 @@ export default function VerifierDashboard() {
 
                           GPS Verified Coordinates:{' '}
 
-                          {selectedLead.verifiedCoordinates[1].toFixed(5)}
+                          {selectedLead.verifiedCoordinates[1].toFixed(
+                            5
+                          )}
                           ,{' '}
 
-                          {selectedLead.verifiedCoordinates[0].toFixed(5)}
+                          {selectedLead.verifiedCoordinates[0].toFixed(
+                            5
+                          )}
 
                         </p>
 
@@ -1175,6 +1641,10 @@ export default function VerifierDashboard() {
                 </div>
 
               </section>
+
+              {/* =================================================
+                  CONTRIBUTION DETAILS
+              ================================================= */}
 
               <section className="verification-modal-section">
 
@@ -1227,38 +1697,67 @@ export default function VerifierDashboard() {
 
               </section>
 
+              {/* =================================================
+                  CLOUDINARY EVIDENCE PHOTOS
+              ================================================= */}
+
               {selectedLead.photos &&
                 selectedLead.photos.length > 0 && (
 
                   <section className="verification-modal-section">
 
                     <h3 className="verification-section-title">
+
                       Evidence & Photos
+
                     </h3>
 
                     <div className="verification-info-card">
 
-                      <div className="space-y-3">
+                      <div className="mb-4 flex items-center gap-2 text-sm text-slate-400">
+
+                        <ImageIcon className="h-4 w-4" />
+
+                        <span>
+
+                          {selectedLead.photos.length}{' '}
+
+                          evidence photo
+                          {selectedLead.photos.length ===
+                          1
+                            ? ''
+                            : 's'}
+
+                        </span>
+
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 
                         {selectedLead.photos.map(
-                          (photo, index) => (
+                          (
+                            photo,
+                            index
+                          ) => (
 
                             <div
                               key={`${photo}-${index}`}
-                              className="flex items-center gap-3 rounded-lg border border-blue-500/20 bg-blue-500/5 px-4 py-3"
+                              className="overflow-hidden rounded-xl border border-blue-500/20 bg-black/20"
                             >
 
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-500/10">
+                              <img
+                                src={photo}
+                                alt={`Heritage evidence ${index + 1}`}
+                                className="h-64 w-full object-cover"
+                              />
 
-                                <FileCheck2 className="h-4 w-4 text-blue-400" />
+                              <div className="px-3 py-2 text-xs text-slate-400">
+
+                                Evidence Photo{' '}
+
+                                {index + 1}
 
                               </div>
-
-                              <span className="text-sm text-slate-300 truncate">
-
-                                {photo}
-
-                              </span>
 
                             </div>
 
@@ -1273,8 +1772,50 @@ export default function VerifierDashboard() {
 
                 )}
 
+              {/* =================================================
+                  NO PHOTOS
+              ================================================= */}
+
+              {(!selectedLead.photos ||
+                selectedLead.photos.length ===
+                  0) && (
+
+                <section className="verification-modal-section">
+
+                  <h3 className="verification-section-title">
+
+                    Evidence & Photos
+
+                  </h3>
+
+                  <div className="verification-info-card">
+
+                    <div className="flex flex-col items-center justify-center py-8 text-center">
+
+                      <ImageIcon className="h-8 w-8 text-slate-500" />
+
+                      <p className="mt-3 text-sm text-slate-400">
+
+                        No evidence photos were uploaded
+                        with this contribution.
+
+                      </p>
+
+                    </div>
+
+                  </div>
+
+                </section>
+
+              )}
+
+              {/* =================================================
+                  ORAL STORIES
+              ================================================= */}
+
               {selectedLead.oralStories &&
-                selectedLead.oralStories.length > 0 && (
+                selectedLead.oralStories.length >
+                  0 && (
 
                   <section className="verification-modal-section">
 
@@ -1289,7 +1830,10 @@ export default function VerifierDashboard() {
                       <div className="space-y-4">
 
                         {selectedLead.oralStories.map(
-                          (story, index) => (
+                          (
+                            story,
+                            index
+                          ) => (
 
                             <div
                               key={`${story.audioUrl}-${index}`}
@@ -1309,6 +1853,7 @@ export default function VerifierDashboard() {
                                   <p className="font-semibold text-white">
 
                                     Local Oral History{' '}
+
                                     {index + 1}
 
                                   </p>
@@ -1316,6 +1861,7 @@ export default function VerifierDashboard() {
                                   <p className="text-sm text-slate-400">
 
                                     Language:{' '}
+
                                     {story.language}
 
                                   </p>
@@ -1326,7 +1872,9 @@ export default function VerifierDashboard() {
 
                               <audio
                                 controls
-                                src={story.audioUrl}
+                                src={
+                                  story.audioUrl
+                                }
                                 className="mt-4 w-full"
                               />
 
@@ -1342,6 +1890,10 @@ export default function VerifierDashboard() {
                   </section>
 
                 )}
+
+              {/* =================================================
+                  PENDING MODERATION
+              ================================================= */}
 
               <section className="verification-modal-section">
 
@@ -1367,6 +1919,10 @@ export default function VerifierDashboard() {
 
               </section>
 
+              {/* =================================================
+                  REJECTION REASON
+              ================================================= */}
+
               {rejecting && (
 
                 <section className="verification-rejection">
@@ -1377,8 +1933,12 @@ export default function VerifierDashboard() {
 
                   <textarea
                     id="rejection-reason"
-                    value={rejectionReason}
-                    onChange={(event) =>
+                    value={
+                      rejectionReason
+                    }
+                    onChange={(
+                      event
+                    ) =>
                       setRejectionReason(
                         event.target.value
                       )
@@ -1393,6 +1953,10 @@ export default function VerifierDashboard() {
 
             </div>
 
+            {/* =================================================
+                FOOTER
+            ================================================= */}
+
             <div className="verification-modal-footer">
 
               {!rejecting ? (
@@ -1402,23 +1966,45 @@ export default function VerifierDashboard() {
                   <button
                     type="button"
                     onClick={() =>
-                      setRejecting(true)
+                      setRejecting(
+                        true
+                      )
+                    }
+                    disabled={
+                      updatingLead
                     }
                     className="verification-footer-button verification-footer-reject"
                   >
+
                     <XCircle className="h-4 w-4" />
+
                     Reject
+
                   </button>
 
                   <button
                     type="button"
                     onClick={() =>
-                      approveLead(selectedLead)
+                      approveLead(
+                        selectedLead
+                      )
+                    }
+                    disabled={
+                      updatingLead
                     }
                     className="verification-footer-button verification-footer-approve"
                   >
-                    <ShieldCheck className="h-4 w-4" />
-                    Approve & Verify
+
+                    {updatingLead ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="h-4 w-4" />
+                    )}
+
+                    {updatingLead
+                      ? 'Verifying...'
+                      : 'Approve & Verify'}
+
                   </button>
 
                 </>
@@ -1430,9 +2016,19 @@ export default function VerifierDashboard() {
                   <button
                     type="button"
                     onClick={() => {
-                      setRejecting(false);
-                      setRejectionReason('');
+
+                      setRejecting(
+                        false
+                      );
+
+                      setRejectionReason(
+                        ''
+                      );
+
                     }}
+                    disabled={
+                      updatingLead
+                    }
                     className="verification-footer-button verification-footer-cancel"
                   >
                     Cancel
@@ -1441,12 +2037,26 @@ export default function VerifierDashboard() {
                   <button
                     type="button"
                     onClick={() =>
-                      rejectLead(selectedLead)
+                      rejectLead(
+                        selectedLead
+                      )
+                    }
+                    disabled={
+                      updatingLead
                     }
                     className="verification-footer-button verification-footer-confirm-reject"
                   >
-                    <XCircle className="h-4 w-4" />
-                    Reject Submission
+
+                    {updatingLead ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <XCircle className="h-4 w-4" />
+                    )}
+
+                    {updatingLead
+                      ? 'Rejecting...'
+                      : 'Reject Submission'}
+
                   </button>
 
                 </>

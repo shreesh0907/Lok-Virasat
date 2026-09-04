@@ -26,9 +26,15 @@ import StoryRecorder, {
 
 import './HeritageLeadModal.css';
 
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ??
+  'http://127.0.0.1:8000';
+
 interface HeritageLeadModalProps {
   lead: HeritageLead | null;
+
   onClose: () => void;
+
   onSubmit: (
     lead: HeritageLead,
     documentation: {
@@ -37,8 +43,9 @@ interface HeritageLeadModalProps {
       sources?: string;
       latitude: number;
       longitude: number;
+      photo_urls?: string[];
     }
-  ) => void;
+  ) => void | Promise<void>;
 }
 
 const LOCATION_TOLERANCE_METERS = 500;
@@ -78,32 +85,73 @@ function calculateDistanceMeters(
   return earthRadius * c;
 }
 
+async function uploadImageToCloudinary(
+  file: File,
+  folder: string
+): Promise<string> {
+  const formData = new FormData();
+
+  formData.append('file', file);
+  formData.append('folder', folder);
+
+  const response = await fetch(
+    `${API_URL}/api/condition-reports/upload`,
+    {
+      method: 'POST',
+      body: formData,
+    }
+  );
+
+  if (!response.ok) {
+    let detail = 'Image upload failed.';
+
+    try {
+      const data = await response.json();
+
+      if (data?.detail) {
+        detail = data.detail;
+      }
+    } catch {
+      // Ignore invalid error body.
+    }
+
+    throw new Error(detail);
+  }
+
+  const data = await response.json();
+
+  if (!data?.url) {
+    throw new Error(
+      'Cloudinary did not return an image URL.'
+    );
+  }
+
+  return data.url;
+}
+
 export default function HeritageLeadModal({
   lead,
   onClose,
   onSubmit,
 }: HeritageLeadModalProps) {
-  // =========================================================
-  // FORM STATE
-  // =========================================================
-
   const [siteName, setSiteName] = useState('');
-  const [description, setDescription] = useState('');
+  const [description, setDescription] =
+    useState('');
+
   const [category, setCategory] =
     useState<HeritageCategory | ''>('');
-  const [history, setHistory] = useState('');
-  const [culturalSignificance, setCulturalSignificance] = useState('');
-  const [sources, setSources] = useState('');
-  // =========================================================
-  // DRAFT STATE
-  // =========================================================
+
+  const [history, setHistory] =
+    useState('');
+
+  const [culturalSignificance, setCulturalSignificance] =
+    useState('');
+
+  const [sources, setSources] =
+    useState('');
 
   const [draftLoaded, setDraftLoaded] =
     useState(false);
-
-  // =========================================================
-  // LOCATION
-  // =========================================================
 
   const [locationVerified, setLocationVerified] =
     useState(false);
@@ -120,18 +168,14 @@ export default function HeritageLeadModal({
   const [locationDistance, setLocationDistance] =
     useState<number | null>(null);
 
-  // =========================================================
-  // PHOTOS
-  // =========================================================
+  const [photos, setPhotos] =
+    useState<File[]>([]);
 
-  const [photos, setPhotos] = useState<File[]>([]);
-
-  const [existingPhotoNames, setExistingPhotoNames] =
+  /**
+   * Existing photo URLs already stored on the lead.
+   */
+  const [existingPhotoUrls, setExistingPhotoUrls] =
     useState<string[]>([]);
-
-  // =========================================================
-  // ORAL STORIES
-  // =========================================================
 
   const [oralStories, setOralStories] =
     useState<
@@ -141,16 +185,11 @@ export default function HeritageLeadModal({
   const [showStoryRecorder, setShowStoryRecorder] =
     useState(false);
 
-  // =========================================================
-  // SUBMISSION
-  // =========================================================
-
   const [submitted, setSubmitted] =
     useState(false);
 
-  // =========================================================
-  // LOAD / RESUME DRAFT
-  // =========================================================
+  const [isSubmitting, setIsSubmitting] =
+    useState(false);
 
   useEffect(() => {
     if (!lead) return;
@@ -162,14 +201,18 @@ export default function HeritageLeadModal({
 
     try {
       const savedDraft =
-        window.localStorage.getItem(draftKey);
+        window.localStorage.getItem(
+          draftKey
+        );
 
       if (savedDraft) {
         const draft =
           JSON.parse(savedDraft);
 
         setSiteName(
-          draft.siteName ?? lead.name ?? ''
+          draft.siteName ??
+            lead.name ??
+            ''
         );
 
         setDescription(
@@ -211,8 +254,8 @@ export default function HeritageLeadModal({
             lead.verifiedCoordinates
         );
 
-        setExistingPhotoNames(
-          draft.photoNames ??
+        setExistingPhotoUrls(
+          draft.photoUrls ??
             lead.photos ??
             []
         );
@@ -236,21 +279,23 @@ export default function HeritageLeadModal({
         );
 
         setHistory(
-          lead.historicalInformation ?? ''
+          lead.historicalInformation ??
+            ''
         );
 
         setCulturalSignificance('');
         setSources('');
 
         setLocationVerified(
-          lead.locationVerified ?? false
+          lead.locationVerified ??
+            false
         );
 
         setVerifiedCoordinates(
           lead.verifiedCoordinates
         );
 
-        setExistingPhotoNames(
+        setExistingPhotoUrls(
           lead.photos ?? []
         );
 
@@ -261,13 +306,11 @@ export default function HeritageLeadModal({
 
       setPhotos([]);
       setSubmitted(false);
+      setIsSubmitting(false);
       setLocationError('');
       setLocationDistance(null);
 
-      // IMPORTANT:
-      // Allow saving only AFTER the draft has loaded.
       setDraftLoaded(true);
-
     } catch (error) {
       console.error(
         'Failed to restore documentation draft:',
@@ -287,21 +330,23 @@ export default function HeritageLeadModal({
       );
 
       setHistory(
-        lead.historicalInformation ?? ''
+        lead.historicalInformation ??
+          ''
       );
 
       setCulturalSignificance('');
       setSources('');
 
       setLocationVerified(
-        lead.locationVerified ?? false
+        lead.locationVerified ??
+          false
       );
 
       setVerifiedCoordinates(
         lead.verifiedCoordinates
       );
 
-      setExistingPhotoNames(
+      setExistingPhotoUrls(
         lead.photos ?? []
       );
 
@@ -311,6 +356,7 @@ export default function HeritageLeadModal({
 
       setPhotos([]);
       setSubmitted(false);
+      setIsSubmitting(false);
       setLocationError('');
       setLocationDistance(null);
 
@@ -318,18 +364,7 @@ export default function HeritageLeadModal({
     }
   }, [lead]);
 
-  // =========================================================
-  // SAVE DRAFT
-  // =========================================================
-
   useEffect(() => {
-    /*
-     * Do not save until the initial draft has been loaded.
-     *
-     * This prevents the initial empty React state from
-     * overwriting an existing saved draft.
-     */
-
     if (!lead || !draftLoaded) return;
 
     const draftKey =
@@ -344,7 +379,12 @@ export default function HeritageLeadModal({
       sources,
       locationVerified,
       verifiedCoordinates,
-      photoNames: existingPhotoNames,
+
+      /**
+       * Save URLs, not File objects.
+       */
+      photoUrls: existingPhotoUrls,
+
       oralStories,
     };
 
@@ -370,15 +410,11 @@ export default function HeritageLeadModal({
     sources,
     locationVerified,
     verifiedCoordinates,
-    existingPhotoNames,
+    existingPhotoUrls,
     oralStories,
   ]);
 
   if (!lead) return null;
-
-  // =========================================================
-  // PHOTO HANDLING
-  // =========================================================
 
   const handlePhotoChange = (
     event: React.ChangeEvent<HTMLInputElement>
@@ -389,7 +425,7 @@ export default function HeritageLeadModal({
       Array.from(event.target.files);
 
     const currentTotal =
-      existingPhotoNames.length +
+      existingPhotoUrls.length +
       photos.length;
 
     const remainingSlots =
@@ -399,6 +435,8 @@ export default function HeritageLeadModal({
       alert(
         'You can upload a maximum of 5 photos.'
       );
+
+      event.target.value = '';
       return;
     }
 
@@ -414,7 +452,9 @@ export default function HeritageLeadModal({
     ) {
       alert(
         `Only ${remainingSlots} more photo${
-          remainingSlots === 1 ? '' : 's'
+          remainingSlots === 1
+            ? ''
+            : 's'
         } can be added.`
       );
     }
@@ -438,10 +478,6 @@ export default function HeritageLeadModal({
     );
   };
 
-  // =========================================================
-  // REAL GPS VERIFICATION
-  // =========================================================
-
   const handleVerifyLocation = () => {
     setLocationError('');
     setLocationDistance(null);
@@ -450,6 +486,7 @@ export default function HeritageLeadModal({
       setLocationError(
         'Geolocation is not supported by this browser.'
       );
+
       return;
     }
 
@@ -462,12 +499,6 @@ export default function HeritageLeadModal({
 
         const currentLongitude =
           position.coords.longitude;
-
-        /*
-         * LokVirasat coordinates are:
-         *
-         * [longitude, latitude]
-         */
 
         const [
           leadLongitude,
@@ -512,7 +543,6 @@ export default function HeritageLeadModal({
 
         setIsVerifyingLocation(false);
       },
-
       (error) => {
         console.error(
           'Location verification error:',
@@ -546,7 +576,6 @@ export default function HeritageLeadModal({
             );
         }
       },
-
       {
         enableHighAccuracy: true,
         timeout: 15000,
@@ -554,10 +583,6 @@ export default function HeritageLeadModal({
       }
     );
   };
-
-  // =========================================================
-  // STORY HANDLING
-  // =========================================================
 
   const handleStoryRecorded = (
     story: RecordedStory
@@ -575,11 +600,7 @@ export default function HeritageLeadModal({
     setShowStoryRecorder(false);
   };
 
-  // =========================================================
-  // SUBMIT DOCUMENTATION
-  // =========================================================
-
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!siteName.trim()) {
       alert(
         'Please enter the heritage site name.'
@@ -608,101 +629,132 @@ export default function HeritageLeadModal({
       return;
     }
 
-    const newPhotoNames =
-      photos.map(
-        (photo) => photo.name
+    if (!verifiedCoordinates) {
+      alert(
+        'Verified GPS coordinates are missing. Please verify the location again.'
       );
-
-    const allPhotoNames = [
-      ...existingPhotoNames,
-      ...newPhotoNames,
-    ].slice(0, 5);
-
-    const documentedLead: HeritageLead = {
-      ...lead,
-
-      name: siteName.trim(),
-
-      category,
-
-      description:
-        description.trim(),
-
-      historicalInformation:
-        history.trim(),
-
-      photos:
-        allPhotoNames.length > 0
-          ? allPhotoNames
-          : undefined,
-
-      locationVerified: true,
-
-      verifiedCoordinates,
-
-      oralStories:
-        oralStories.length > 0
-          ? oralStories
-          : undefined,
-
-      status: 'documented',
-
-      documentedAt:
-        new Date().toISOString(),
-
-      documentedBy:
-        lead.assignedContributor,
-    };
-
-    // Documentation is complete,
-    // so remove the saved draft.
-
-    try {
-      window.localStorage.removeItem(
-        `lokvirasat-documentation-draft-${lead.id}`
-      );
-    } catch (error) {
-      console.error(
-        'Failed to remove documentation draft:',
-        error
-      );
+      return;
     }
 
-    setSubmitted(true);
+    if (isSubmitting) return;
 
-    onSubmit(
-      documentedLead,
-      {
-        historical_information:
+    setIsSubmitting(true);
+
+    try {
+      /*
+       * Upload newly selected evidence photos.
+       *
+       * Existing URLs are preserved.
+       */
+      let uploadedPhotoUrls: string[] = [];
+
+      if (photos.length > 0) {
+        uploadedPhotoUrls =
+          await Promise.all(
+            photos.map((photo) =>
+              uploadImageToCloudinary(
+                photo,
+                'lokvirasat/documentation'
+              )
+            )
+          );
+      }
+
+      const allPhotoUrls = [
+        ...existingPhotoUrls,
+        ...uploadedPhotoUrls,
+      ].slice(0, 5);
+
+      const documentedLead: HeritageLead = {
+        ...lead,
+
+        name: siteName.trim(),
+
+        category,
+
+        description:
+          description.trim(),
+
+        historicalInformation:
           history.trim(),
 
-        cultural_significance:
-          culturalSignificance.trim(),
+        photos:
+          allPhotoUrls.length > 0
+            ? allPhotoUrls
+            : undefined,
 
-        sources:
-          sources.trim(),
+        locationVerified: true,
 
-        latitude:
-          verifiedCoordinates![1],
+        verifiedCoordinates,
 
-        longitude:
-          verifiedCoordinates![0],
+        oralStories:
+          oralStories.length > 0
+            ? oralStories
+            : undefined,
+
+        status: 'documented',
+
+        documentedAt:
+          new Date().toISOString(),
+
+        documentedBy:
+          lead.assignedContributor,
+      };
+
+      try {
+        window.localStorage.removeItem(
+          `lokvirasat-documentation-draft-${lead.id}`
+        );
+      } catch (error) {
+        console.error(
+          'Failed to remove documentation draft:',
+          error
+        );
       }
-    );
-  };
 
-  // =========================================================
-  // RENDER
-  // =========================================================
+      await onSubmit(
+        documentedLead,
+        {
+          historical_information:
+            history.trim(),
+
+          cultural_significance:
+            culturalSignificance.trim(),
+
+          sources:
+            sources.trim(),
+
+          latitude:
+            verifiedCoordinates[1],
+
+          longitude:
+            verifiedCoordinates[0],
+
+          photo_urls:
+            allPhotoUrls,
+        }
+      );
+
+      setSubmitted(true);
+    } catch (error) {
+      console.error(
+        'Documentation submission failed:',
+        error
+      );
+
+      alert(
+        error instanceof Error
+          ? error.message
+          : 'Failed to submit documentation. Please try again.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <div className="heritage-modal-overlay">
-
       <div className="heritage-modal">
-
-        {/* =====================================================
-            HEADER
-        ===================================================== */}
 
         <div className="heritage-modal-header">
 
@@ -713,7 +765,6 @@ export default function HeritageLeadModal({
             </div>
 
             <div>
-
               <h2 className="heritage-modal-title">
                 Document Heritage Site
               </h2>
@@ -722,7 +773,6 @@ export default function HeritageLeadModal({
                 Turn a community-reported lead into a verified
                 heritage record.
               </p>
-
             </div>
 
           </div>
@@ -738,13 +788,7 @@ export default function HeritageLeadModal({
 
         </div>
 
-        {/* =====================================================
-            BODY
-        ===================================================== */}
-
         <div className="heritage-modal-body">
-
-          {/* COMMUNITY LEAD */}
 
           <section className="heritage-section">
 
@@ -796,8 +840,6 @@ export default function HeritageLeadModal({
             </div>
 
           </section>
-
-          {/* SITE INFORMATION */}
 
           <section className="heritage-section">
 
@@ -863,43 +905,23 @@ export default function HeritageLeadModal({
                     Select category
                   </option>
 
-                  <option
-                    value={
-                      HeritageCategory.Monument
-                    }
-                  >
+                  <option value={HeritageCategory.Monument}>
                     Monument
                   </option>
 
-                  <option
-                    value={
-                      HeritageCategory.SacredGrove
-                    }
-                  >
+                  <option value={HeritageCategory.SacredGrove}>
                     Sacred Grove
                   </option>
 
-                  <option
-                    value={
-                      HeritageCategory.FolkloreSite
-                    }
-                  >
+                  <option value={HeritageCategory.FolkloreSite}>
                     Folklore Site
                   </option>
 
-                  <option
-                    value={
-                      HeritageCategory.AncientRuins
-                    }
-                  >
+                  <option value={HeritageCategory.AncientRuins}>
                     Ancient Ruins
                   </option>
 
-                  <option
-                    value={
-                      HeritageCategory.TraditionalCraftHub
-                    }
-                  >
+                  <option value={HeritageCategory.TraditionalCraftHub}>
                     Traditional Craft Hub
                   </option>
 
@@ -947,51 +969,49 @@ export default function HeritageLeadModal({
 
               </div>
 
+              <div className="heritage-field heritage-form-full">
+
+                <label className="heritage-label">
+                  Cultural Significance
+                </label>
+
+                <textarea
+                  value={culturalSignificance}
+                  onChange={(e) =>
+                    setCulturalSignificance(
+                      e.target.value
+                    )
+                  }
+                  placeholder="Explain why this heritage site is culturally important."
+                  className="heritage-textarea"
+                  rows={3}
+                />
+
+              </div>
+
+              <div className="heritage-field heritage-form-full">
+
+                <label className="heritage-label">
+                  Sources / References
+                </label>
+
+                <textarea
+                  value={sources}
+                  onChange={(e) =>
+                    setSources(
+                      e.target.value
+                    )
+                  }
+                  placeholder="Mention local records, books, oral sources, community references, etc."
+                  className="heritage-textarea"
+                  rows={2}
+                />
+
+              </div>
+
             </div>
 
-            <div className="heritage-field heritage-form-full">
-
-  <label className="heritage-label">
-    Cultural Significance
-  </label>
-
-  <textarea
-    value={culturalSignificance}
-    onChange={(e) =>
-      setCulturalSignificance(
-        e.target.value
-      )
-    }
-    placeholder="Explain why this heritage site is culturally important."
-    className="heritage-textarea"
-    rows={3}
-  />
-
-</div>
-
-
-<div className="heritage-field heritage-form-full">
-
-  <label className="heritage-label">
-    Sources / References
-  </label>
-
-  <textarea
-    value={sources}
-    onChange={(e) =>
-      setSources(
-        e.target.value
-      )
-    }
-    placeholder="Mention local records, books, oral sources, community references, etc."
-    className="heritage-textarea"
-    rows={2}
-  />
-
-</div>
           </section>
-
-          {/* EVIDENCE & VERIFICATION */}
 
           <section className="heritage-section">
 
@@ -1017,8 +1037,6 @@ export default function HeritageLeadModal({
             </div>
 
             <div className="heritage-evidence-grid">
-
-              {/* PHOTOS */}
 
               <div className="heritage-upload">
 
@@ -1052,13 +1070,12 @@ export default function HeritageLeadModal({
                 </label>
 
                 <p className="text-xs text-zinc-500 mt-2">
-                  {existingPhotoNames.length +
+                  {existingPhotoUrls.length +
                     photos.length}
                   /5 photos
                 </p>
 
-                {existingPhotoNames.length >
-                  0 && (
+                {existingPhotoUrls.length > 0 && (
 
                   <div className="mt-3 w-full">
 
@@ -1066,21 +1083,21 @@ export default function HeritageLeadModal({
                       Previously added
                     </p>
 
-                    <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
 
-                      {existingPhotoNames.map(
-                        (photoName, index) => (
+                      {existingPhotoUrls.map(
+                        (photoUrl, index) => (
 
                           <div
-                            key={`${photoName}-${index}`}
-                            className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300"
+                            key={`${photoUrl}-${index}`}
+                            className="rounded-lg overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800"
                           >
 
-                            <CheckCircle className="h-4 w-4 text-emerald-500 shrink-0" />
-
-                            <span className="truncate">
-                              {photoName}
-                            </span>
+                            <img
+                              src={photoUrl}
+                              alt={`Previously uploaded evidence ${index + 1}`}
+                              className="h-28 w-full object-cover"
+                            />
 
                           </div>
 
@@ -1146,8 +1163,6 @@ export default function HeritageLeadModal({
                 )}
 
               </div>
-
-              {/* LOCATION */}
 
               <div className="heritage-verification-card">
 
@@ -1219,26 +1234,20 @@ export default function HeritageLeadModal({
                   >
 
                     {isVerifyingLocation ? (
-
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
                         Checking Location...
                       </>
-
                     ) : locationVerified ? (
-
                       <>
                         <CheckCircle className="h-4 w-4" />
                         Location Verified
                       </>
-
                     ) : (
-
                       <>
                         <MapPin className="h-4 w-4" />
                         Verify Location
                       </>
-
                     )}
 
                   </button>
@@ -1260,8 +1269,6 @@ export default function HeritageLeadModal({
             </div>
 
           </section>
-
-          {/* INTANGIBLE HERITAGE */}
 
           <section className="heritage-section">
 
@@ -1316,11 +1323,8 @@ export default function HeritageLeadModal({
                   setShowStoryRecorder(true)
                 }
               >
-
                 <Mic className="h-4 w-4" />
-
                 Record Story
-
               </button>
 
             </div>
@@ -1355,17 +1359,13 @@ export default function HeritageLeadModal({
 
           </section>
 
-          {/* SUBMISSION RESULT */}
-
           {submitted && (
 
             <section className="heritage-section">
 
               <div className="heritage-success">
 
-                <CheckCircle
-                  className="heritage-success-icon h-5 w-5"
-                />
+                <CheckCircle className="heritage-success-icon h-5 w-5" />
 
                 <div>
 
@@ -1388,8 +1388,6 @@ export default function HeritageLeadModal({
 
         </div>
 
-        {/* FOOTER */}
-
         <div className="heritage-modal-footer">
 
           <div className="heritage-footer-note">
@@ -1406,6 +1404,7 @@ export default function HeritageLeadModal({
               type="button"
               onClick={onClose}
               className="heritage-cancel-button"
+              disabled={isSubmitting}
             >
               Cancel
             </button>
@@ -1415,16 +1414,26 @@ export default function HeritageLeadModal({
               onClick={handleSubmit}
               disabled={
                 submitted ||
-                isVerifyingLocation
+                isVerifyingLocation ||
+                isSubmitting
               }
               className="heritage-submit-button"
             >
 
-              <Upload className="h-4 w-4" />
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Uploading Evidence...
+                </>
+              ) : (
+                <>
+                  <Upload className="h-4 w-4" />
 
-              {submitted
-                ? 'Submitted'
-                : 'Submit for Verification'}
+                  {submitted
+                    ? 'Submitted'
+                    : 'Submit for Verification'}
+                </>
+              )}
 
             </button>
 
@@ -1433,8 +1442,6 @@ export default function HeritageLeadModal({
         </div>
 
       </div>
-
-      {/* STORY RECORDER */}
 
       {showStoryRecorder && (
 

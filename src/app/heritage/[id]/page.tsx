@@ -611,15 +611,9 @@ export default function HeritagePage() {
             photo_url:
               cloudinaryUrl,
 
-            exif_longitude:
-              report.exifCoords[0],
-
-            exif_latitude:
-              report.exifCoords[1],
-
             verified:
               report.verified,
-
+              resolved: false,
             description:
               report.description,
           }),

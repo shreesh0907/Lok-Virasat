@@ -9,7 +9,9 @@ import {
 } from 'lucide-react';
 
 import './ContributorDashboard.css';
+
 import { HeritageLead } from '@/types';
+
 import HeritageLeadCard from './HeritageLeadCard';
 import HeritageLeadModal from '@/components/forms/HeritageLeadModal';
 import ContributionStatus from './ContributionStatus';
@@ -19,19 +21,48 @@ interface ContributorDashboardProps {
 }
 
 const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+  process.env.NEXT_PUBLIC_API_URL ||
+  'http://localhost:8000';
 
 interface ApiHeritageLead {
   id: string;
   name: string;
   description: string;
   category: HeritageLead['category'];
-  approximate_location: [number, number];
+
+  approximate_location: [
+    number,
+    number
+  ];
+
   village_or_area: string;
+
   submitted_by: string;
+
   submitted_at?: string | null;
+
   status: HeritageLead['status'];
+
   assigned_contributor?: string | null;
+
+  /**
+   * Permanent Cloudinary image URLs.
+   */
+  photos?: string[] | null;
+
+  historical_information?: string | null;
+
+  location_verified?: boolean | null;
+
+  verified_coordinates?:
+    | [number, number]
+    | null;
+
+  storyteller_name?: string | null;
+
+  language?: string | null;
+
+  supporting_evidence?: string | null;
 }
 
 function mapApiLeadToFrontend(
@@ -39,37 +70,96 @@ function mapApiLeadToFrontend(
 ): HeritageLead {
   return {
     id: lead.id,
+
     name: lead.name,
+
     description: lead.description,
+
     category: lead.category,
-    approximateLocation: lead.approximate_location,
-    villageOrArea: lead.village_or_area,
-    submittedBy: lead.submitted_by,
+
+    approximateLocation:
+      lead.approximate_location,
+
+    villageOrArea:
+      lead.village_or_area,
+
+    submittedBy:
+      lead.submitted_by,
+
     submittedAt:
       lead.submitted_at ||
       new Date().toISOString(),
-    status: lead.status,
+
+    status:
+      lead.status,
+
     assignedContributor:
-      lead.assigned_contributor || undefined,
+      lead.assigned_contributor ||
+      undefined,
+
+    photos:
+      lead.photos &&
+      lead.photos.length > 0
+        ? lead.photos
+        : undefined,
+
+    historicalInformation:
+      lead.historical_information ||
+      undefined,
+
+    locationVerified:
+      lead.location_verified ??
+      undefined,
+
+    verifiedCoordinates:
+      lead.verified_coordinates ??
+      undefined,
+
+    storytellerName:
+      lead.storyteller_name ||
+      undefined,
+
+    language:
+      lead.language ||
+      undefined,
+
+    supportingEvidence:
+      lead.supporting_evidence ||
+      undefined,
   };
 }
 
 export default function ContributorDashboard({
   onClaim,
 }: ContributorDashboardProps) {
-  const [filter, setFilter] = useState<
-    'all' | 'available' | 'claimed' | 'completed'
-  >('all');
+  const [filter, setFilter] =
+    useState<
+      'all' |
+      'available' |
+      'claimed' |
+      'completed'
+    >('all');
 
-  const [leads, setLeads] = useState<HeritageLead[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [leads, setLeads] =
+    useState<HeritageLead[]>([]);
+
+  const [loading, setLoading] =
+    useState(true);
+
+  const [error, setError] =
+    useState<string | null>(null);
 
   const [selectedLead, setSelectedLead] =
     useState<HeritageLead | null>(null);
 
   const [progressLead, setProgressLead] =
     useState<HeritageLead | null>(null);
+
+  /*
+   * =========================================================
+   * LOAD HERITAGE LEADS
+   * =========================================================
+   */
 
   useEffect(() => {
     const loadLeads = async () => {
@@ -100,7 +190,9 @@ export default function ContributorDashboard({
         }
 
         setLeads(
-          data.map(mapApiLeadToFrontend)
+          data.map(
+            mapApiLeadToFrontend
+          )
         );
       } catch (error) {
         console.error(
@@ -121,6 +213,12 @@ export default function ContributorDashboard({
     loadLeads();
   }, []);
 
+  /*
+   * =========================================================
+   * UPDATE LEAD STATUS
+   * =========================================================
+   */
+
   const updateLeadStatus = async (
     leadId: string,
     status: HeritageLead['status'],
@@ -130,31 +228,39 @@ export default function ContributorDashboard({
       `${API_URL}/api/leads/${leadId}/status`,
       {
         method: 'PATCH',
+
         headers: {
-          'Content-Type': 'application/json',
+          'Content-Type':
+            'application/json',
         },
+
         body: JSON.stringify({
           status,
+
           assigned_contributor:
-            assignedContributor || null,
+            assignedContributor ||
+            null,
         }),
       }
     );
 
     if (!response.ok) {
-      let detail = `Failed to update lead (${response.status})`;
+      let detail =
+        `Failed to update lead (${response.status})`;
 
       try {
-        const data = await response.json();
+        const data =
+          await response.json();
 
         if (data?.detail) {
           detail =
-            typeof data.detail === 'string'
+            typeof data.detail ===
+            'string'
               ? data.detail
               : detail;
         }
       } catch {
-        // Keep the default error message.
+        // Keep default error.
       }
 
       throw new Error(detail);
@@ -163,44 +269,78 @@ export default function ContributorDashboard({
     const updated =
       (await response.json()) as ApiHeritageLead;
 
-    return mapApiLeadToFrontend(updated);
+    return mapApiLeadToFrontend(
+      updated
+    );
   };
 
-  const availableCount = leads.filter(
-    (lead) =>
-      lead.status === 'needs-documentation'
-  ).length;
+  /*
+   * =========================================================
+   * COUNTS
+   * =========================================================
+   */
 
-  const claimedCount = leads.filter(
-    (lead) => lead.status === 'claimed'
-  ).length;
+  const availableCount =
+    leads.filter(
+      (lead) =>
+        lead.status ===
+        'needs-documentation'
+    ).length;
 
-  const completedCount = leads.filter(
-    (lead) =>
-      lead.status === 'documented' ||
-      lead.status === 'verified'
-  ).length;
+  const claimedCount =
+    leads.filter(
+      (lead) =>
+        lead.status === 'claimed'
+    ).length;
 
-  const filteredLeads = leads.filter((lead) => {
-    switch (filter) {
-      case 'available':
-        return (
-          lead.status === 'needs-documentation'
-        );
+  const completedCount =
+    leads.filter(
+      (lead) =>
+        lead.status ===
+          'documented' ||
+        lead.status ===
+          'verified'
+    ).length;
 
-      case 'claimed':
-        return lead.status === 'claimed';
+  /*
+   * =========================================================
+   * FILTER
+   * =========================================================
+   */
 
-      case 'completed':
-        return (
-          lead.status === 'documented' ||
-          lead.status === 'verified'
-        );
+  const filteredLeads =
+    leads.filter((lead) => {
+      switch (filter) {
+        case 'available':
+          return (
+            lead.status ===
+            'needs-documentation'
+          );
 
-      default:
-        return true;
-    }
-  });
+        case 'claimed':
+          return (
+            lead.status ===
+            'claimed'
+          );
+
+        case 'completed':
+          return (
+            lead.status ===
+              'documented' ||
+            lead.status ===
+              'verified'
+          );
+
+        default:
+          return true;
+      }
+    });
+
+  /*
+   * =========================================================
+   * CLAIM LEAD
+   * =========================================================
+   */
 
   const handleClaim = async (
     lead: HeritageLead
@@ -217,15 +357,20 @@ export default function ContributorDashboard({
           contributor
         );
 
-      setLeads((currentLeads) =>
-        currentLeads.map((item) =>
-          item.id === updatedLead.id
-            ? updatedLead
-            : item
-        )
+      setLeads(
+        (currentLeads) =>
+          currentLeads.map(
+            (item) =>
+              item.id ===
+              updatedLead.id
+                ? updatedLead
+                : item
+          )
       );
 
-      setSelectedLead(updatedLead);
+      setSelectedLead(
+        updatedLead
+      );
 
       onClaim?.(updatedLead);
     } catch (error) {
@@ -242,20 +387,43 @@ export default function ContributorDashboard({
     }
   };
 
+  /*
+   * =========================================================
+   * CONTINUE DOCUMENTATION
+   * =========================================================
+   */
+
   const handleContinueDocumentation = (
     lead: HeritageLead
   ) => {
     setSelectedLead(lead);
   };
 
+  /*
+   * =========================================================
+   * SUBMIT DOCUMENTATION
+   * =========================================================
+   */
+
   const handleDocumentationSubmit = async (
     documentedLead: HeritageLead,
+
     documentation: {
       historical_information: string;
+
       cultural_significance: string;
+
       sources?: string;
+
       latitude: number;
+
       longitude: number;
+
+      /**
+       * Permanent Cloudinary URLs
+       * uploaded by HeritageLeadModal.
+       */
+      photo_urls?: string[];
     }
   ) => {
     try {
@@ -263,14 +431,28 @@ export default function ContributorDashboard({
         documentedLead.assignedContributor ||
         'Current Contributor';
 
+      /*
+       * =====================================================
+       * SAVE DOCUMENTATION
+       * =====================================================
+       *
+       * The photos have already been uploaded to Cloudinary
+       * by HeritageLeadModal.
+       *
+       * Here we only send their permanent URLs to FastAPI.
+       */
+
       const documentationResponse =
         await fetch(
           `${API_URL}/api/documentation/`,
           {
             method: 'POST',
+
             headers: {
-              'Content-Type': 'application/json',
+              'Content-Type':
+                'application/json',
             },
+
             body: JSON.stringify({
               id: crypto.randomUUID(),
 
@@ -295,6 +477,15 @@ export default function ContributorDashboard({
               longitude:
                 documentation.longitude,
 
+              /*
+               * IMPORTANT:
+               * These are Cloudinary URLs,
+               * NOT local file names.
+               */
+              photo_urls:
+                documentation.photo_urls ??
+                [],
+
               status:
                 'submitted',
             }),
@@ -302,10 +493,32 @@ export default function ContributorDashboard({
         );
 
       if (!documentationResponse.ok) {
-        throw new Error(
-          'Failed to save heritage documentation.'
-        );
+        let detail =
+          'Failed to save heritage documentation.';
+
+        try {
+          const data =
+            await documentationResponse.json();
+
+          if (data?.detail) {
+            detail =
+              typeof data.detail ===
+              'string'
+                ? data.detail
+                : detail;
+          }
+        } catch {
+          // Keep default error.
+        }
+
+        throw new Error(detail);
       }
+
+      /*
+       * =====================================================
+       * MARK LEAD AS DOCUMENTED
+       * =====================================================
+       */
 
       const updatedLead =
         await updateLeadStatus(
@@ -314,12 +527,33 @@ export default function ContributorDashboard({
           contributor
         );
 
-      setLeads((currentLeads) =>
-        currentLeads.map((item) =>
-          item.id === updatedLead.id
-            ? updatedLead
-            : item
-        )
+      /*
+       * Preserve the Cloudinary URLs locally immediately,
+       * even if the backend lead response doesn't yet expose
+       * them.
+       */
+
+      const leadWithPhotos: HeritageLead =
+        {
+          ...updatedLead,
+
+          photos:
+            documentation.photo_urls &&
+            documentation.photo_urls.length >
+              0
+              ? documentation.photo_urls
+              : updatedLead.photos,
+        };
+
+      setLeads(
+        (currentLeads) =>
+          currentLeads.map(
+            (item) =>
+              item.id ===
+              leadWithPhotos.id
+                ? leadWithPhotos
+                : item
+          )
       );
 
       setSelectedLead(null);
@@ -337,32 +571,62 @@ export default function ContributorDashboard({
     }
   };
 
+  /*
+   * =========================================================
+   * VIEW PROGRESS
+   * =========================================================
+   */
+
   const handleViewProgress = (
     lead: HeritageLead
   ) => {
     setProgressLead(lead);
   };
 
-  const handleCloseDocumentation = () => {
-    setSelectedLead(null);
-  };
+  /*
+   * =========================================================
+   * CLOSE MODALS
+   * =========================================================
+   */
+
+  const handleCloseDocumentation =
+    () => {
+      setSelectedLead(null);
+    };
 
   const handleCloseProgress = () => {
     setProgressLead(null);
   };
 
+  /*
+   * =========================================================
+   * RENDER
+   * =========================================================
+   */
+
   return (
     <div className="contributor-page">
+
       <div className="contributor-container">
+
+        {/* =====================================================
+            HERO
+        ===================================================== */}
+
         <section className="contributor-hero">
+
           <div className="contributor-hero-content">
+
             <div className="contributor-eyebrow">
               CONTRIBUTOR PORTAL
             </div>
 
             <h1 className="contributor-title">
               Preserve India&apos;s
-              <span> Living Heritage</span>
+              <span>
+                {' '}
+                Living Heritage
+              </span>
             </h1>
 
             <p className="contributor-subtitle">
@@ -370,12 +634,15 @@ export default function ContributorDashboard({
               heritage by collecting stories, evidence,
               and local knowledge.
             </p>
+
           </div>
 
           <div className="contributor-hero-badge">
+
             <MapPin className="h-5 w-5" />
 
             <div>
+
               <span>
                 Contributor Access
               </span>
@@ -383,13 +650,23 @@ export default function ContributorDashboard({
               <strong>
                 Heritage Documentation
               </strong>
+
             </div>
+
           </div>
+
         </section>
 
+        {/* =====================================================
+            STATS
+        ===================================================== */}
+
         <section className="contributor-stats">
+
           <div className="contributor-stat-card">
+
             <div className="contributor-stat-content">
+
               <span className="contributor-stat-label">
                 Total Leads
               </span>
@@ -401,15 +678,19 @@ export default function ContributorDashboard({
               <span className="contributor-stat-description">
                 Community-reported heritage
               </span>
+
             </div>
 
             <div className="contributor-stat-icon blue">
               <ClipboardList className="h-5 w-5" />
             </div>
+
           </div>
 
           <div className="contributor-stat-card">
+
             <div className="contributor-stat-content">
+
               <span className="contributor-stat-label">
                 Available
               </span>
@@ -421,15 +702,19 @@ export default function ContributorDashboard({
               <span className="contributor-stat-description">
                 Ready to document
               </span>
+
             </div>
 
             <div className="contributor-stat-icon blue">
               <Clock className="h-5 w-5" />
             </div>
+
           </div>
 
           <div className="contributor-stat-card">
+
             <div className="contributor-stat-content">
+
               <span className="contributor-stat-label">
                 Claimed
               </span>
@@ -441,15 +726,19 @@ export default function ContributorDashboard({
               <span className="contributor-stat-description">
                 Currently being documented
               </span>
+
             </div>
 
             <div className="contributor-stat-icon blue">
               <MapPin className="h-5 w-5" />
             </div>
+
           </div>
 
           <div className="contributor-stat-card">
+
             <div className="contributor-stat-content">
+
               <span className="contributor-stat-label">
                 Completed
               </span>
@@ -461,21 +750,34 @@ export default function ContributorDashboard({
               <span className="contributor-stat-description">
                 Documentation submitted
               </span>
+
             </div>
 
             <div className="contributor-stat-icon green">
               <CheckCircle className="h-5 w-5" />
             </div>
+
           </div>
+
         </section>
 
+        {/* =====================================================
+            FILTERS
+        ===================================================== */}
+
         <section className="contributor-controls">
+
           <div className="contributor-filter-group">
+
             <button
               type="button"
-              onClick={() => setFilter('all')}
+              onClick={() =>
+                setFilter('all')
+              }
               className={`contributor-filter ${
-                filter === 'all' ? 'active' : ''
+                filter === 'all'
+                  ? 'active'
+                  : ''
               }`}
             >
               All
@@ -483,7 +785,9 @@ export default function ContributorDashboard({
 
             <button
               type="button"
-              onClick={() => setFilter('available')}
+              onClick={() =>
+                setFilter('available')
+              }
               className={`contributor-filter ${
                 filter === 'available'
                   ? 'active'
@@ -495,7 +799,9 @@ export default function ContributorDashboard({
 
             <button
               type="button"
-              onClick={() => setFilter('claimed')}
+              onClick={() =>
+                setFilter('claimed')
+              }
               className={`contributor-filter ${
                 filter === 'claimed'
                   ? 'active'
@@ -507,7 +813,9 @@ export default function ContributorDashboard({
 
             <button
               type="button"
-              onClick={() => setFilter('completed')}
+              onClick={() =>
+                setFilter('completed')
+              }
               className={`contributor-filter ${
                 filter === 'completed'
                   ? 'active'
@@ -516,11 +824,19 @@ export default function ContributorDashboard({
             >
               Completed
             </button>
+
           </div>
+
         </section>
 
+        {/* =====================================================
+            LEADS HEADER
+        ===================================================== */}
+
         <section className="contributor-leads-header">
+
           <div>
+
             <h2>
               Heritage Leads
             </h2>
@@ -529,15 +845,23 @@ export default function ContributorDashboard({
               Community-reported locations awaiting
               documentation or verification.
             </p>
+
           </div>
 
           <span className="contributor-result-count">
             {filteredLeads.length} leads
           </span>
+
         </section>
 
+        {/* =====================================================
+            LEADS
+        ===================================================== */}
+
         {loading ? (
+
           <div className="contributor-empty">
+
             <div className="contributor-empty-icon">
               <Clock className="h-6 w-6" />
             </div>
@@ -549,9 +873,13 @@ export default function ContributorDashboard({
             <p>
               Fetching the latest community reports.
             </p>
+
           </div>
+
         ) : error ? (
+
           <div className="contributor-empty">
+
             <div className="contributor-empty-icon">
               <ClipboardList className="h-6 w-6" />
             </div>
@@ -563,25 +891,39 @@ export default function ContributorDashboard({
             <p>
               {error}
             </p>
+
           </div>
+
         ) : filteredLeads.length > 0 ? (
+
           <div className="contributor-leads-grid">
-            {filteredLeads.map((lead) => (
-              <HeritageLeadCard
-                key={lead.id}
-                lead={lead}
-                onClaim={handleClaim}
-                onContinueDocumentation={
-                  handleContinueDocumentation
-                }
-                onViewProgress={
-                  handleViewProgress
-                }
-              />
-            ))}
+
+            {filteredLeads.map(
+              (lead) => (
+
+                <HeritageLeadCard
+                  key={lead.id}
+                  lead={lead}
+                  onClaim={
+                    handleClaim
+                  }
+                  onContinueDocumentation={
+                    handleContinueDocumentation
+                  }
+                  onViewProgress={
+                    handleViewProgress
+                  }
+                />
+
+              )
+            )}
+
           </div>
+
         ) : (
+
           <div className="contributor-empty">
+
             <div className="contributor-empty-icon">
               <ClipboardList className="h-6 w-6" />
             </div>
@@ -594,24 +936,48 @@ export default function ContributorDashboard({
               There are no heritage leads in this
               category.
             </p>
+
           </div>
+
         )}
+
       </div>
 
+      {/* =====================================================
+          DOCUMENTATION MODAL
+      ===================================================== */}
+
       {selectedLead && (
+
         <HeritageLeadModal
           lead={selectedLead}
-          onClose={handleCloseDocumentation}
-          onSubmit={handleDocumentationSubmit}
+
+          onClose={
+            handleCloseDocumentation
+          }
+
+          onSubmit={
+            handleDocumentationSubmit
+          }
         />
+
       )}
 
+      {/* =====================================================
+          CONTRIBUTION PROGRESS
+      ===================================================== */}
+
       {progressLead && (
+
         <ContributionStatus
           lead={progressLead}
-          onClose={handleCloseProgress}
+          onClose={
+            handleCloseProgress
+          }
         />
+
       )}
+
     </div>
   );
 }

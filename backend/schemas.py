@@ -1,27 +1,39 @@
 """
-Pydantic v2 schemas for request validation and API response serialisation.
-Coordinates are always returned as [longitude, latitude] to match the
-frontend's existing Coordinates type: [longitude: number, latitude: number].
+Pydantic v2 schemas for LokVirasat API.
 """
 
 from __future__ import annotations
+
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, Field, field_validator, model_validator
-from models import HeritageCategory, VerificationStatus, LeadStatus, DocumentationStatus
+
+from pydantic import (
+    BaseModel,
+    Field,
+    model_validator,
+)
+
+from models import (
+    HeritageCategory,
+    VerificationStatus,
+    LeadStatus,
+    DocumentationStatus,
+)
 
 
 # ---------------------------------------------------------------------------
-# Shared helpers
+# Site Images
 # ---------------------------------------------------------------------------
 
 class ImageOut(BaseModel):
     id: int
     url: str
     caption: Optional[str] = None
-    uploaded_at: datetime
+    uploaded_at: Optional[datetime] = None
 
-    model_config = {"from_attributes": True}
+    model_config = {
+        "from_attributes": True
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -29,16 +41,21 @@ class ImageOut(BaseModel):
 # ---------------------------------------------------------------------------
 
 class HeritageSiteCreate(BaseModel):
-    id: str = Field(..., description="URL-safe slug, e.g. 'ancient-well-rajasthan'")
+    id: str
     name: str
     description: str
     category: HeritageCategory
+
     longitude: float = Field(..., ge=-180, le=180)
     latitude: float = Field(..., ge=-90, le=90)
+
     zoom_level: float = 15.0
     pitch: float = 45.0
     bearing: float = 0.0
-    verification_status: VerificationStatus = VerificationStatus.community_reported
+
+    verification_status: VerificationStatus = (
+        VerificationStatus.community_reported
+    )
 
 
 class HeritageSiteOut(BaseModel):
@@ -46,30 +63,42 @@ class HeritageSiteOut(BaseModel):
     name: str
     description: str
     category: HeritageCategory
-    coordinates: list[float]          # [longitude, latitude]
+
+    coordinates: list[float]
+
     zoom_level: float
     pitch: float
     bearing: float
-    verification_status: VerificationStatus
-    last_updated: Optional[datetime] = None
-    images: list[str] = []            # list of image URLs (matches frontend)
 
-    model_config = {"from_attributes": True}
+    verification_status: VerificationStatus
+
+    last_updated: Optional[datetime] = None
+
+    # Cloudinary URLs
+    images: list[str] = []
+
+    model_config = {
+        "from_attributes": True
+    }
 
     @model_validator(mode="before")
     @classmethod
-    def extract_geometry(cls, data):
-        """
-        Convert the PostGIS geometry object into [lng, lat] before validation.
-        Works with both ORM objects and plain dicts.
-        """
+    def extract_site_data(cls, data):
         if hasattr(data, "__dict__"):
-            # ORM object
             from geoalchemy2.shape import to_shape
+
             if data.location is not None:
                 point = to_shape(data.location)
-                data.__dict__["coordinates"] = [point.x, point.y]
-            data.__dict__["images"] = [img.url for img in (data.images or [])]
+                data.__dict__["coordinates"] = [
+                    point.x,
+                    point.y,
+                ]
+
+            data.__dict__["images"] = [
+                image.url
+                for image in (data.images or [])
+            ]
+
         return data
 
 
@@ -82,11 +111,15 @@ class HeritageLeadCreate(BaseModel):
     name: str
     description: str
     category: HeritageCategory
+
     longitude: float = Field(..., ge=-180, le=180)
     latitude: float = Field(..., ge=-90, le=90)
+
     village_or_area: str
     submitted_by: str
+
     status: LeadStatus = LeadStatus.needs_documentation
+
     assigned_contributor: Optional[str] = None
 
 
@@ -95,24 +128,38 @@ class HeritageLeadOut(BaseModel):
     name: str
     description: str
     category: HeritageCategory
-    approximate_location: list[float]   # [longitude, latitude]
+
+    approximate_location: list[float]
+
     village_or_area: str
     submitted_by: str
+
     submitted_at: Optional[datetime] = None
+
     status: LeadStatus
+
     assigned_contributor: Optional[str] = None
 
-    model_config = {"from_attributes": True}
+    model_config = {
+        "from_attributes": True
+    }
 
     @model_validator(mode="before")
     @classmethod
-    def extract_geometry(cls, data):
+    def extract_lead_geometry(cls, data):
         if hasattr(data, "__dict__"):
             from geoalchemy2.shape import to_shape
+
             if data.location is not None:
                 point = to_shape(data.location)
-                data.__dict__["approximate_location"] = [point.x, point.y]
+
+                data.__dict__["approximate_location"] = [
+                    point.x,
+                    point.y,
+                ]
+
         return data
+
 
 # ---------------------------------------------------------------------------
 # Condition Reports
@@ -133,49 +180,38 @@ class ConditionReportOut(BaseModel):
     site_id: str
     issue_type: str
     photo_url: str
+
     verified: bool
     resolved: bool
+
     description: str
+
     created_at: Optional[datetime] = None
 
-    model_config = {"from_attributes": True}    
+    model_config = {
+        "from_attributes": True
+    }
 
-    @model_validator(mode="before")
-    @classmethod
-    def extract_geometry(cls, data):
-        if hasattr(data, "__dict__"):
-            from geoalchemy2.shape import to_shape
-
-            if data.exif_location is not None:
-                point = to_shape(data.exif_location)
-                data.__dict__["exif_coordinates"] = [
-                    point.x,
-                    point.y,
-                ]
-
-        return data
 
 # ---------------------------------------------------------------------------
 # Heritage Documentation
 # ---------------------------------------------------------------------------
 
 class HeritageDocumentationCreate(BaseModel):
-
     id: str
-
     lead_id: str
-
     contributor_id: str
 
     historical_information: str
-
     cultural_significance: str
 
-    sources: str | None = None
+    sources: Optional[str] = None
 
     latitude: float
-
     longitude: float
+
+    # Cloudinary URLs
+    photo_urls: list[str] = []
 
     status: DocumentationStatus = (
         DocumentationStatus.submitted
@@ -183,26 +219,24 @@ class HeritageDocumentationCreate(BaseModel):
 
 
 class HeritageDocumentationOut(BaseModel):
-
     id: str
-
     lead_id: str
-
     contributor_id: str
 
     historical_information: str
-
     cultural_significance: str
 
-    sources: str | None
+    sources: Optional[str] = None
 
     latitude: float
-
     longitude: float
+
+    photo_urls: list[str] = []
 
     status: DocumentationStatus
 
-    created_at: datetime | None = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
 
     model_config = {
         "from_attributes": True

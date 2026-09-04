@@ -1,10 +1,5 @@
 """
-SQLAlchemy ORM models.
-Two separate tables:
-  - heritage_sites  (fully documented sites)
-  - heritage_leads  (community-submitted tips needing documentation)
-
-Both use PostGIS geometry columns for precise location storage.
+SQLAlchemy ORM models for LokVirasat.
 """
 
 from sqlalchemy import (
@@ -68,7 +63,7 @@ class IssueType(str, enum.Enum):
 
 
 # ---------------------------------------------------------------------------
-# Heritage Sites (fully documented records)
+# Heritage Sites
 # ---------------------------------------------------------------------------
 
 class HeritageSite(Base):
@@ -79,13 +74,11 @@ class HeritageSite(Base):
     description = Column(Text, nullable=False)
     category = Column(SAEnum(HeritageCategory), nullable=False)
 
-    # PostGIS geometry: POINT(longitude latitude), SRID 4326 (WGS84)
     location = Column(
         Geometry("POINT", srid=4326),
         nullable=False,
     )
 
-    # Map camera settings
     zoom_level = Column(Float, default=15.0)
     pitch = Column(Float, default=45.0)
     bearing = Column(Float, default=0.0)
@@ -107,7 +100,6 @@ class HeritageSite(Base):
         onupdate=func.now(),
     )
 
-    # One-to-many: a site can have multiple images
     images = relationship(
         "SiteImage",
         back_populates="site",
@@ -133,8 +125,10 @@ class SiteImage(Base):
         String,
         ForeignKey("heritage_sites.id", ondelete="CASCADE"),
         nullable=False,
+        index=True,
     )
 
+    # Permanent Cloudinary URL
     url = Column(
         String(512),
         nullable=False,
@@ -157,7 +151,7 @@ class SiteImage(Base):
 
 
 # ---------------------------------------------------------------------------
-# Heritage Leads (community-submitted tips)
+# Heritage Leads
 # ---------------------------------------------------------------------------
 
 class HeritageLead(Base):
@@ -168,7 +162,6 @@ class HeritageLead(Base):
     description = Column(Text, nullable=False)
     category = Column(SAEnum(HeritageCategory), nullable=False)
 
-    # Approximate location submitted by the community
     location = Column(
         Geometry("POINT", srid=4326),
         nullable=False,
@@ -218,6 +211,7 @@ class HeritageDocumentation(Base):
         String,
         ForeignKey("heritage_leads.id"),
         nullable=False,
+        index=True,
     )
 
     contributor_id = Column(
@@ -250,6 +244,12 @@ class HeritageDocumentation(Base):
         nullable=False,
     )
 
+    # JSON encoded list of permanent Cloudinary URLs
+    photo_urls = Column(
+        Text,
+        nullable=True,
+    )
+
     status = Column(
         SAEnum(DocumentationStatus),
         default=DocumentationStatus.submitted,
@@ -269,7 +269,7 @@ class HeritageDocumentation(Base):
 
 
 # ---------------------------------------------------------------------------
-# Condition Reports (field reports from contributors)
+# Condition Reports
 # ---------------------------------------------------------------------------
 
 class ConditionReport(Base):
@@ -293,6 +293,7 @@ class ConditionReport(Base):
         nullable=False,
     )
 
+    # Permanent Cloudinary URL
     photo_url = Column(
         String(512),
         nullable=False,
