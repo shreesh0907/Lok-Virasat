@@ -123,8 +123,6 @@ class ConditionReportCreate(BaseModel):
     site_id: str
     issue_type: str
     photo_url: str
-    exif_longitude: float = Field(..., ge=-180, le=180)
-    exif_latitude: float = Field(..., ge=-90, le=90)
     verified: bool = False
     resolved: bool = False
     description: str
@@ -135,13 +133,12 @@ class ConditionReportOut(BaseModel):
     site_id: str
     issue_type: str
     photo_url: str
-    exif_coordinates: list[float]   # [longitude, latitude]
     verified: bool
     resolved: bool
     description: str
     created_at: Optional[datetime] = None
 
-    model_config = {"from_attributes": True}
+    model_config = {"from_attributes": True}    
 
     @model_validator(mode="before")
     @classmethod

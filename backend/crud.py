@@ -109,6 +109,30 @@ def create_condition_report(
     db: Session,
     payload: schemas.ConditionReportCreate,
 ):
+    from models import ConditionReport, IssueType
+
+    try:
+        issue_type = IssueType(payload.issue_type)
+    except ValueError:
+        raise ValueError(
+            f"Invalid issue type: {payload.issue_type}"
+        )
+
+    report = ConditionReport(
+        id=payload.id,
+        site_id=payload.site_id,
+        issue_type=issue_type,
+        photo_url=payload.photo_url,
+        verified=payload.verified,
+        resolved=payload.resolved,
+        description=payload.description,
+    )
+
+    db.add(report)
+    db.commit()
+    db.refresh(report)
+
+    return report
     from geoalchemy2.shape import from_shape
     from shapely.geometry import Point
     from models import ConditionReport, IssueType
