@@ -2,6 +2,8 @@
 Routes for Heritage Sites.
 """
 
+import logging
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -19,21 +21,13 @@ import crud
 import schemas
 
 from database import get_db
+from utils.image_uploads import MAX_IMAGE_BYTES, validate_image_bytes
 
 
 router = APIRouter(
     prefix="/api/sites",
     tags=["Heritage Sites"],
 )
-
-
-ALLOWED_TYPES = {
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-}
-
-MAX_SIZE_MB = 10
 
 
 # ---------------------------------------------------------------------------
@@ -137,24 +131,14 @@ async def upload_image(
             detail="Site not found",
         )
 
-    if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(
-            status_code=415,
-            detail=(
-                "Only JPEG, PNG, and WebP images "
-                "are allowed"
-            ),
-        )
+    contents = await file.read(MAX_IMAGE_BYTES + 1)
+    await file.close()
 
-    contents = await file.read()
-
-    if len(contents) > MAX_SIZE_MB * 1024 * 1024:
-        raise HTTPException(
-            status_code=413,
-            detail=(
-                f"Image exceeds {MAX_SIZE_MB} MB limit"
-            ),
-        )
+    try:
+        validate_image_bytes(contents, file.content_type)
+    except ValueError as exc:
+        status_code = 413 if len(contents) > MAX_IMAGE_BYTES else 415
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
 
     try:
         result = upload(
@@ -172,8 +156,9 @@ async def upload_image(
             caption=caption,
         )
 
-    except Exception as error:
+    except Exception:
+        logging.getLogger(__name__).exception("Heritage site image upload failed")
         raise HTTPException(
-            status_code=500,
-            detail=f"Image upload failed: {str(error)}",
+            status_code=502,
+            detail="Image upload service is unavailable",
         )
