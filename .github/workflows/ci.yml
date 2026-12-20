@@ -21,7 +21,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install backend dependencies and static checker
-        run: pip install -r requirements.txt pyflakes
+        run: pip install -r requirements.txt pyflakes pip-audit
+      - name: Audit Python dependencies
+        run: pip-audit -r requirements.txt
       - name: Compile Python modules
         run: python -m compileall -q .
       - name: Import API routers with CI-only configuration
