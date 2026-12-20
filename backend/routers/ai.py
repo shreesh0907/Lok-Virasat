@@ -1,37 +1,47 @@
 import json
-from typing import List
+import logging
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 from google import genai
 from google.genai import types
 
 from config import settings
+
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/ai",
     tags=["AI"],
 )
 
-# Configure Gemini Client
-client = None
-if settings.GEMINI_API_KEY:
-    client = genai.Client(api_key=settings.GEMINI_API_KEY)
+client = genai.Client(api_key=settings.GEMINI_API_KEY) if settings.GEMINI_API_KEY else None
 
-# Define schemas
+
 class ChatMessage(BaseModel):
-    role: str
-    text: str
+    role: Literal["user", "assistant"]
+    text: str = Field(min_length=1, max_length=4000)
+
 
 class ChatRequest(BaseModel):
-    messages: List[ChatMessage]
+    messages: list[ChatMessage] = Field(min_length=1, max_length=30)
+
+    @model_validator(mode="after")
+    def require_user_as_latest_message(self):
+        if self.messages[-1].role != "user":
+            raise ValueError("The latest chat message must be from the user")
+        return self
+
 
 SYSTEM_INSTRUCTION = """
 You are the Lok-Virasat AI Heritage Assistant, an expert on India's cultural heritage.
 You MUST follow these strict rules:
 1. Provide accurate, culturally sensitive information.
 2. ALWAYS support your claims by citing sources. You can use types like "Community photograph", "Oral account", or "Historical document".
-3. Assign a verification status to your answer. Usually this should be "Evidence Supported" if you are confident.
-4. You MUST be multilingual. If the user asks in Tamil, Hindi, or any other Indian language, you MUST respond in that exact language. For example, if asked in Tamil "இந்த கோவிலின் சிறப்பு என்ன?", answer entirely in Tamil.
+3. Assign a verification status to your answer. Usually this should be "Requires Verification" unless supported by reliable evidence.
+4. You MUST be multilingual. If the user asks in Tamil, Hindi, or any other Indian language, answer in that exact language.
 
 Provide your output EXACTLY in the following JSON format:
 {
@@ -46,36 +56,56 @@ Provide your output EXACTLY in the following JSON format:
 }
 """
 
+
 @router.post("/chat")
 async def chat_with_heritage_ai(request: ChatRequest):
-    if not client:
-        raise HTTPException(status_code=500, detail="Gemini API Key is not configured.")
+    if client is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Heritage AI is not configured",
+        )
 
     try:
-        # Prepare chat history for the API
         history = []
-        for msg in request.messages[:-1]:  # all but the latest
-            role = "user" if msg.role == "user" else "model"
-            history.append(types.Content(role=role, parts=[types.Part.from_text(text=msg.text)]))
-            
+        for message in request.messages[:-1]:
+            role = "user" if message.role == "user" else "model"
+            history.append(
+                types.Content(
+                    role=role,
+                    parts=[types.Part.from_text(text=message.text)],
+                )
+            )
+
         chat = client.chats.create(
             model="gemini-3.6-flash",
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_INSTRUCTION,
                 response_mime_type="application/json",
             ),
-            history=history
+            history=history,
         )
-        
-        # The latest message
-        latest_msg = request.messages[-1].text
-        
-        response = chat.send_message(latest_msg)
-        
-        # Parse the JSON response
+
+        response = chat.send_message(request.messages[-1].text)
+        if not response.text:
+            raise ValueError("The AI provider returned an empty response")
+
         result = json.loads(response.text)
+        if not isinstance(result, dict) or not {
+            "text", "sources", "verification_status"
+        }.issubset(result):
+            raise ValueError("The AI provider returned an invalid response format")
+
         return result
-        
-    except Exception as e:
-        print("Error calling Gemini API:", str(e))
-        raise HTTPException(status_code=500, detail="Failed to get AI response")
+
+    except (json.JSONDecodeError, ValueError):
+        logger.exception("Heritage AI returned an invalid response")
+        raise HTTPException(
+            status_code=502,
+            detail="Heritage AI returned an invalid response",
+        )
+    except Exception:
+        logger.exception("Heritage AI provider request failed")
+        raise HTTPException(
+            status_code=502,
+            detail="Heritage AI service is temporarily unavailable",
+        )
