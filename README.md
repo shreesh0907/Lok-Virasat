@@ -1,6 +1,14 @@
+<div align="center">
+
 # LokVirasat
 
-A digital heritage platform concept focused on helping communities document, discover and preserve local cultural heritage through geospatial records, oral histories and community contributions.
+**Mapping heritage. Preserving stories. Connecting communities.**
+
+<img src="https://img.shields.io/badge/Next.js-111827?style=flat-square&labelColor=1f2937" alt="Next.js"/> <img src="https://img.shields.io/badge/FastAPI-111827?style=flat-square&labelColor=1f2937" alt="FastAPI"/> <img src="https://img.shields.io/badge/PostgreSQL-111827?style=flat-square&labelColor=1f2937" alt="PostgreSQL"/> <img src="https://img.shields.io/badge/Digital_Heritage-111827?style=flat-square&labelColor=1f2937" alt="Digital Heritage"/>
+
+</div>
+
+---
 
 ## Project overview
 
@@ -102,3 +110,4 @@ Run from the repository root:
 ---
 
 Built to explore community-led digital preservation of local heritage.
+
