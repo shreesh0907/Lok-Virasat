@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local PostgreSQL database files (never commit runtime data)
+/pgdata/
+**/pgdata/
