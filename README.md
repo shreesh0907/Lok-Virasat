@@ -17,6 +17,8 @@ LokVirasat combines a Next.js web application with a FastAPI backend and a Postg
 
 Feature availability depends on the configured backend services and environment.
 
+> **Authentication status:** the current login screen uses demo credentials and client-side role state. Backend API routes do not yet enforce server-side authentication or role-based authorization. Treat the current login as a UI prototype only; do not use real personal data or expose this deployment as a production service until server-side authentication and authorization are implemented.
+
 ## Tech stack
 
 | Area | Technologies |
@@ -67,13 +69,21 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Configure the database and any external service credentials using local environment variables expected by the backend. Then start the API:
+Copy the example configuration and fill in your own local database and service credentials:
+
+```bash
+cp .env.example .env
+```
+
+On Windows, copy `.env.example` to `.env` manually. The PostgreSQL database must have the PostGIS extension enabled. Cloudinary credentials are required for image uploads; the Gemini API key is optional unless you use the AI assistant.
+
+Then start the API:
 
 ```bash
 uvicorn main:app --reload
 ```
 
-Check `backend/README.md` and the backend configuration for the exact database setup and service requirements.
+The API runs on port 8000 by default. Keep `.env` local and never commit actual credentials.
 
 ## Development commands
 
